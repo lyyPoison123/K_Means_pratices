@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NumPy ndarray 交互式教学</title>
+    <style>
+        :root {
+            --primary: #4d77cf;
+            --primary-light: #eef2fa;
+            --text-main: #333333;
+            --text-muted: #666666;
+            --bg-gray: #f8f9fa;
+            --code-bg: #1e1e1e;
+            --error-color: #e74c3c;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: var(--text-main);
+            background-color: #f4f6f9;
+            margin: 0;
+            padding: 20px;
+            line-height: 1.6;
+        }
+
+        .container { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 25px; }
+        .full-width { grid-column: 1 / -1; }
+        .card { background: white; border-radius: 12px; padding: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+
+        h1 { color: var(--primary); margin-top: 0; }
+        h2 { border-bottom: 2px solid var(--primary-light); padding-bottom: 10px; color: var(--primary); font-size: 1.4rem; }
+
+        /* 教学描述块 */
+        .intro-text { font-size: 0.95rem; color: var(--text-muted); }
+        .highlight { color: var(--primary); font-weight: bold; }
+
+        /* 控件样式 */
+        .control-group { margin-bottom: 25px; padding: 15px; background-color: var(--bg-gray); border-radius: 8px; border-left: 4px solid var(--primary); }
+        .input-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+        input[type="text"], input[type="number"] { padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-family: 'Consolas', monospace; }
+        
+        .btn { background: white; border: 2px solid var(--primary); color: var(--primary); padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; transition: all 0.3s; }
+        .btn:hover, .btn.active { background: var(--primary); color: white; }
+
+        /* 矩阵展示区 */
+        .visualizer { display: flex; flex-direction: column; align-items: center; min-height: 350px; }
+        .matrix-container { display: flex; flex-direction: column; gap: 5px; padding: 20px; border-left: 4px solid var(--primary); border-right: 4px solid var(--primary); border-radius: 8px; background: white; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .matrix-row { display: flex; gap: 8px; }
+        .matrix-cell { background: var(--bg-gray); min-width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-family: 'Consolas', monospace; }
+        
+        /* 动画 */
+        .fade-in { animation: fadeInScale 0.5s ease-out forwards; }
+        @keyframes fadeInScale { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+
+        .code-preview { margin-top: 20px; padding: 15px; background: var(--code-bg); color: #dcdcaa; border-radius: 6px; font-family: 'Consolas', monospace; width: 100%; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- 教学引入 -->
+    <div class="card full-width">
+        <h1>NumPy 核心：ndarray 教学</h1>
+        <p class="intro-text">
+            NumPy 的灵魂是 <span class="highlight">ndarray</span>。它是一个多维的数组对象，所有的元素必须是同一种类型（如 int 或 float）。
+            与 Python 列表不同，ndarray 是为高性能数值计算而设计的，它通过 <span class="highlight">shape</span> 定义维度，通过 <span class="highlight">dtype</span> 描述内存解析方式。
+        </p>
+    </div>
+
+    <!-- 左侧操作 -->
+    <div class="card">
+        <h2>创建数组操作</h2>
+        <div class="control-group">
+            <h3>1. 基于数据创建 (np.array)</h3>
+            <div class="input-row">
+                <input type="text" id="userInput" value="[1, 2, 3]" style="flex-grow:1;">
+                <button class="btn" onclick="createCustomArray()">生成</button>
+            </div>
+        </div>
+        <div class="control-group">
+            <h3>2. 基础构建函数</h3>
+            <div class="input-row">
+                行:<input type="number" id="rows" value="2" style="width:50px">
+                列:<input type="number" id="cols" value="3" style="width:50px">
+            </div>
+            <div class="input-row">
+                <button class="btn" onclick="createBuiltIn('zeros')">np.zeros</button>
+                <button class="btn" onclick="createBuiltIn('ones')">np.ones</button>
+                <button class="btn" onclick="createBuiltIn('empty')">np.empty</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右侧展示 -->
+    <div class="card visualizer">
+        <div id="matrixDisplay" class="fade-in"></div>
+        <div class="code-preview" id="code-preview">等待操作...</div>
+    </div>
+</div>
+
+<script>
+    const explanations = {
+        'array': '将普通的 Python 列表转换为 NumPy 的 ndarray，这是最直观的数组创建方式。',
+        'zeros': '创建一个全为 0 的矩阵。这在分配初始显存或占位时非常常用。',
+        'ones': '创建一个全为 1 的矩阵。常用于矩阵计算的权重初始化。',
+        'empty': '创建一个未初始化的数组。它不浪费时间清零，直接分配内存，因此包含内存中的随机“脏数据”。'
+    };
+
+    function render(matrix, shape, dtype, code, type) {
+        const display = document.getElementById('matrixDisplay');
+        const codeDiv = document.getElementById('code-preview');
+        
+        display.innerHTML = `<div style="margin-bottom:15px"><strong>Shape:</strong> ${shape} | <strong>Dtype:</strong> ${dtype}</div>`;
+        
+        const container = document.createElement('div');
+        container.className = 'matrix-container';
+        matrix.forEach(row => {
+            const rowDiv = document.createElement('div');
+            rowDiv.className = 'matrix-row';
+            row.forEach(val => {
+                const cell = document.createElement('div');
+                cell.className = 'matrix-cell';
+                cell.innerText = val;
+                rowDiv.appendChild(cell);
+            });
+            container.appendChild(rowDiv);
+        });
+        display.appendChild(container);
+        
+        codeDiv.innerHTML = `<div style="color:#aaa; font-size:0.85rem; margin-bottom:10px;">${explanations[type]}</div><code>${code}</code>`;
+        
+        // 重置动画
+        display.className = 'visualizer';
+        void display.offsetWidth;
+        display.className = 'visualizer fade-in';
+    }
+
+    function createCustomArray() {
+        const input = document.getElementById('userInput').value;
+        const arr = JSON.parse(input);
+        const is2D = Array.isArray(arr[0]);
+        const shape = is2D ? `(${arr.length}, ${arr[0].length})` : `(${arr.length},)`;
+        render(is2D ? arr : [arr], shape, 'int64', `np.array(${input})`, 'array');
+    }
+
+    function createBuiltIn(type) {
+        const r = parseInt(document.getElementById('rows').value);
+        const c = parseInt(document.getElementById('cols').value);
+        const valMap = {'zeros': '0.', 'ones': '1.', 'empty': '?.??'};
+        const mat = Array.from({length: r}, () => Array(c).fill(valMap[type]));
+        render(mat, `(${r}, ${c})`, 'float64', `np.${type}((${r}, ${c}))`, type);
+    }
+
+    // 默认展示
+    window.onload = createCustomArray;
+</script>
+
+</body>
+</html>

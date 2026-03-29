@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Matplotlib 可视化交互实验室</title>
+    <style>
+        :root {
+            --primary: #1155cc;
+            --primary-hover: #0f4098;
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-main: #333333;
+            --text-muted: #666666;
+            --border-color: #e0e0e0;
+            --code-bg: #282c34;
+            --code-text: #abb2bf;
+            --code-keyword: #c678dd;
+            --code-string: #98c379;
+            --code-comment: #5c6370;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px 40px;
+            color: var(--text-main);
+            line-height: 1.6;
+        }
+
+        /* 顶部介绍区 */
+        .intro-section {
+            background: var(--card-bg);
+            padding: 25px 35px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            margin-bottom: 25px;
+            border-left: 6px solid var(--primary);
+        }
+        .intro-section h1 { margin: 0 0 10px 0; font-size: 28px; color: var(--text-main); }
+        .intro-section p { margin: 0; color: var(--text-muted); font-size: 15px; }
+
+        /* 主体布局 */
+        .main-wrapper {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            gap: 25px;
+            align-items: start;
+        }
+
+        /* 左侧控制面板 */
+        .control-panel {
+            background: var(--card-bg);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .control-group label { font-weight: 600; font-size: 14px; display: flex; justify-content: space-between;}
+        .control-group span { font-weight: normal; color: var(--primary); }
+        
+        input[type="range"] { width: 100%; cursor: pointer; }
+        
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .checkbox-group input { width: 16px; height: 16px; cursor: pointer; }
+
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+            font-weight: 600;
+            transition: background 0.3s;
+            width: 100%;
+        }
+        .btn:hover { background: var(--primary-hover); }
+
+        /* 右侧展示区 */
+        .display-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+
+        .canvas-container {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            display: flex;
+            justify-content: center;
+        }
+        
+        canvas {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            max-width: 100%;
+            height: auto;
+            aspect-ratio: 1 / 1;
+        }
+
+        /* 代码高亮区 */
+        .code-container {
+            background: var(--code-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            overflow-x: auto;
+        }
+        .code-container h3 { margin: 0 0 15px 0; color: #fff; font-size: 16px; }
+        pre { margin: 0; }
+        code {
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 14px;
+            color: var(--code-text);
+            white-space: pre-wrap;
+        }
+        .c-kw { color: var(--code-keyword); } /* 关键字 */
+        .c-str { color: var(--code-string); } /* 字符串 */
+        .c-cmt { color: var(--code-comment); font-style: italic; } /* 注释 */
+
+    </style>
+</head>
+<body>
+
+<!-- 顶部科普介绍 -->
+<div class="intro-section">
+    <h1>Matplotlib 交互式实验室</h1>
+    <p><strong>Matplotlib 是什么？</strong> 它是 Python 及其科学计算生态（如 NumPy、Pandas）中最经典、最强大的 2D 绘图库。无论是做数据分析、机器学习特征分布观察，还是学术论文发表，它都能帮你把枯燥的数据转化为直观的几何图形（折线图、散点图、柱状图等）。<br>
+    👉 <strong>使用说明：</strong>调整左侧的交互参数，观察右侧画布的变化，同时下方会<strong>实时生成带有详细注释的 Python 代码</strong>，帮你快速学会各种绘图参数的作用。</p>
+</div>
+
+<div class="main-wrapper">
+    <!-- 左侧：控制面板 -->
+    <div class="control-panel">
+        <div class="control-group">
+            <label>散点大小 (s): <span id="sizeVal">50</span></label>
+            <input type="range" id="sizeRange" min="10" max="150" value="50" oninput="updateUI()">
+        </div>
+
+        <div class="control-group">
+            <label>散点透明度 (alpha): <span id="alphaVal">0.8</span></label>
+            <input type="range" id="alphaRange" min="0.1" max="1" step="0.1" value="0.8" oninput="updateUI()">
+        </div>
+
+        <div class="control-group" style="margin-top: 10px;">
+            <label class="checkbox-group">
+                <input type="checkbox" id="showGrid" checked onchange="updateUI()"> 显示背景网格 (Grid)
+            </label>
+            <label class="checkbox-group">
+                <input type="checkbox" id="showAxes" checked onchange="updateUI()"> 显示中心坐标轴 (Spines)
+            </label>
+        </div>
+
+        <div class="control-group">
+            <label>标签/文字颜色 (Label Color):</label>
+            <input type="color" id="labelColor" value="#333333" oninput="updateUI()" style="width:100%; height:40px; padding:0; border:none; border-radius:4px; cursor:pointer;">
+        </div>
+
+        <button class="btn" onclick="randomizeData()">🎲 重新生成随机数据</button>
+    </div>
+
+    <!-- 右侧：绘图展示与代码生成 -->
+    <div class="display-panel">
+        <!-- 绘图区 -->
+        <div class="canvas-container">
+            <!-- 逻辑分辨率设为800，保证高清显示 -->
+            <canvas id="plot" width="800" height="800"></canvas>
+        </div>
+
+        <!-- 动态代码区 -->
+        <div class="code-container">
+            <h3>📝 对应的 Python (Matplotlib) 代码：</h3>
+            <pre><code id="code-output"></code></pre>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('plot');
+    const ctx = canvas.getContext('2d');
+    const size = 800;
+    const center = size / 2;
+    const scale = size / 25; // 坐标系范围约 -12.5 到 12.5
+
+    let dataset =[];
+
+    // 初始化随机数据
+    function randomizeData() {
+        const colors =['#e74c3c', '#3498db', '#2ecc71'];
+        const labels =['类别 A (Class A)', '类别 B (Class B)', '类别 C (Class C)'];
+        
+        dataset = colors.map((color, index) => {
+            // 给不同类别加一点中心偏移，让图更好看
+            const offsetX = (Math.random() - 0.5) * 10;
+            const offsetY = (Math.random() - 0.5) * 10;
+            
+            return {
+                data: Array.from({length: 30}, () => ({
+                    x: offsetX + (Math.random() - 0.5) * 12, 
+                    y: offsetY + (Math.random() - 0.5) * 12
+                })), 
+                color: color, 
+                label: labels[index]
+            };
+        });
+        updateUI();
+    }
+
+    // 更新界面（重绘图表 + 刷新代码）
+    function updateUI() {
+        // 获取所有 UI 控件的值
+        const ptSize = parseInt(document.getElementById('sizeRange').value);
+        const alpha = parseFloat(document.getElementById('alphaRange').value);
+        const showGrid = document.getElementById('showGrid').checked;
+        const showAxes = document.getElementById('showAxes').checked;
+        const labelColor = document.getElementById('labelColor').value;
+
+        // 更新数值显示
+        document.getElementById('sizeVal').innerText = ptSize;
+        document.getElementById('alphaVal').innerText = alpha;
+
+        drawCanvas(ptSize, alpha, showGrid, showAxes, labelColor);
+        generateCode(ptSize, alpha, showGrid, showAxes, labelColor);
+    }
+
+    // 绘制 Canvas 图表
+    function drawCanvas(ptSize, alpha, showGrid, showAxes, labelColor) {
+        ctx.clearRect(0, 0, size, size);
+
+        // 绘制网格
+        if (showGrid) {
+            ctx.strokeStyle = '#eaeaea';
+            ctx.lineWidth = 1;
+            for (let i = -12; i <= 12; i++) {
+                const pos = center + i * scale;
+                ctx.beginPath(); ctx.moveTo(pos, 0); ctx.lineTo(pos, size); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, pos); ctx.lineTo(size, pos); ctx.stroke();
+            }
+        }
+
+        // 绘制中心坐标轴
+        if (showAxes) {
+            ctx.strokeStyle = '#aaaaaa'; 
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(0, center); ctx.lineTo(size, center); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(center, 0); ctx.lineTo(center, size); ctx.stroke();
+        }
+
+        // 绘制文字刻度和轴标签 (受文字颜色控制)
+        ctx.fillStyle = labelColor;
+        ctx.font = '16px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('X 轴 (特征 1)', size - 60, center - 15);
+        ctx.fillText('Y 轴 (特征 2)', center + 60, 30);
+        
+        for (let i = -10; i <= 10; i += 5) {
+            if (i === 0) continue;
+            ctx.fillText(i, center + i * scale, center + 25); // X轴刻度
+            ctx.fillText(i, center - 25, center - i * scale + 6); // Y轴刻度 (Y轴向上为正)
+        }
+
+        // 绘制散点
+        ctx.globalAlpha = alpha; // 设置透明度
+        // Canvas 中的圆半径 r 与点大小成开方关系（模拟面积）
+        const radius = Math.sqrt(ptSize) * 1.5; 
+
+        dataset.forEach(set => {
+            ctx.fillStyle = set.color;
+            set.data.forEach(p => {
+                ctx.beginPath();
+                // 注意 Canvas 的 Y 轴是向下的，数学坐标系 Y 轴是向上的，所以用 center - p.y
+                ctx.arc(center + p.x * scale, center - p.y * scale, radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        });
+        ctx.globalAlpha = 1.0; // 恢复透明度
+    }
+
+    // 生成带高亮和注释的 Python 代码
+    function generateCode(ptSize, alpha, showGrid, showAxes, labelColor) {
+        const codeElement = document.getElementById('code-output');
+        
+        // 拼接网格和坐标轴代码
+        let gridCode = showGrid ? `\n<span class="c-cmt"># 显示背景网格，使数据对应坐标更清晰</span>\nplt.grid(<span class="c-kw">True</span>, linestyle=<span class="c-str">'--'</span>, alpha=<span class="c-str">0.6</span>)` : `\n<span class="c-cmt"># 关闭网格显示</span>\nplt.grid(<span class="c-kw">False</span>)`;
+        
+        let axesCode = showAxes ? `\n<span class="c-cmt"># 绘制中心参考线 (x=0, y=0) 模拟坐标轴</span>\nplt.axhline(<span class="c-str">0</span>, color=<span class="c-str">'gray'</span>, linewidth=<span class="c-str">1</span>)\nplt.axvline(<span class="c-str">0</span>, color=<span class="c-str">'gray'</span>, linewidth=<span class="c-str">1</span>)` : ``;
+
+        // 拼接颜色设置代码
+        let labelColorCode = labelColor.toLowerCase() !== '#333333' ? `\n<span class="c-cmt"># 设置坐标轴刻度和标签的颜色 (用户自选颜色)</span>\nplt.tick_params(colors=<span class="c-str">'${labelColor}'</span>)\nplt.xlabel(<span class="c-str">"X Feature"</span>, color=<span class="c-str">'${labelColor}'</span>)\nplt.ylabel(<span class="c-str">"Y Feature"</span>, color=<span class="c-str">'${labelColor}'</span>)` : `\n<span class="c-cmt"># 设置坐标轴标签</span>\nplt.xlabel(<span class="c-str">"X Feature"</span>)\nplt.ylabel(<span class="c-str">"Y Feature"</span>)`;
+
+        const codeStr = `<span class="c-cmt"># 1. 导入必要的科学计算与可视化库</span>
+<span class="c-kw">import</span> matplotlib.pyplot <span class="c-kw">as</span> plt
+<span class="c-kw">import</span> numpy <span class="c-kw">as</span> np
+
+<span class="c-cmt"># 2. 创建一个大小为 8x8 的画布</span>
+plt.figure(figsize=(<span class="c-str">8</span>, <span class="c-str">8</span>))
+
+<span class="c-cmt"># 3. 循环绘制多个类别的散点图</span>
+<span class="c-kw">for</span> i <span class="c-kw">in</span> <span class="c-kw">range</span>(<span class="c-str">3</span>):
+    <span class="c-cmt"># 假设 x_data, y_data 是你的数据特征矩阵</span>
+    <span class="c-cmt"># 🔴 plt.scatter 核心参数解析：</span>
+    <span class="c-cmt"># c: 点的颜色 (color)。可以传单一颜色，也可传颜色数组。</span>
+    <span class="c-cmt"># s: 点的面积大小 (size)。当前值为 ${ptSize}。</span>
+    <span class="c-cmt"># alpha: 透明度(0~1)。当前设为 ${alpha}，可有效防止数据密集时互相遮挡。</span>
+    <span class="c-cmt"># label: 图例名称，用于最后生成数据说明图例。</span>
+    plt.scatter(x_data[i], y_data[i], 
+                c=colors[i], 
+                s=<span class="c-str">${ptSize}</span>, 
+                alpha=<span class="c-str">${alpha}</span>, 
+                label=<span class="c-str">f"Class {i}"</span>)
+${gridCode}${axesCode}${labelColorCode}
+
+<span class="c-cmt"># 4. 显示图例（基于之前 scatter 中设置的 label）</span>
+plt.legend()
+
+<span class="c-cmt"># 5. 渲染并展示图像</span>
+plt.show()`;
+
+        codeElement.innerHTML = codeStr;
+    }
+
+    // 初始化执行
+    randomizeData();
+</script>
+
+</body>
+</html>

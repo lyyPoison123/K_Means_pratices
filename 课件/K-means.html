@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用大白话+核心代码搞懂 K-Means</title>
+    <!-- 引入 Tailwind CSS 构建干净的界面 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f1f5f9; 
+            color: #334155;
+            line-height: 1.6;
+        }
+        /* 数据点和中心代表的平滑过渡动画 */
+        .transition-transform-color {
+            transition: left 0.6s cubic-bezier(0.4, 0, 0.2, 1), 
+                        top 0.6s cubic-bezier(0.4, 0, 0.2, 1), 
+                        background-color 0.4s ease;
+        }
+        /* 数据点 (奶茶店) */
+        .data-point {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+        /* 中心代表 */
+        .centroid {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            transform: translate(-50%, -50%);
+            clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+            box-shadow: 0 0 8px rgba(0,0,0,0.4);
+            border: 1px solid rgba(255,255,255,0.8);
+            z-index: 10;
+        }
+        /* 坐标轴背景网格 */
+        .grid-bg {
+            background-image: 
+                linear-gradient(to right, #cbd5e1 1px, transparent 1px),
+                linear-gradient(to bottom, #cbd5e1 1px, transparent 1px);
+            background-size: 50px 50px;
+        }
+        /* 禁用按钮样式 */
+        .btn-disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-blue-200">
+
+    <!-- 顶部导航条 / 标题 -->
+    <header class="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <i class="fa-solid fa-chart-pie text-blue-600 text-2xl"></i>
+                <h1 class="text-xl font-bold text-slate-800 tracking-tight">搞懂 K-Means 聚类算法</h1>
+            </div>
+            <div class="text-sm text-slate-500 font-medium">
+                让数据自动找同类、抱团分组
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-6 py-10 space-y-12">
+        
+        <!-- 背景与通俗概念引入 -->
+        <section class="grid md:grid-cols-2 gap-8">
+            <!-- 业务场景 -->
+            <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200">
+                <div class="flex items-center mb-4 space-x-3">
+                    <span class="bg-blue-100 text-blue-700 p-2 rounded-lg"><i class="fa-solid fa-store"></i></span>
+                    <h2 class="text-xl font-bold text-slate-800">我们要解决什么问题？</h2>
+                </div>
+                <p class="text-slate-600 mb-4">
+                    假设我们手头有某城市 300 家奶茶店的数据。这些数据没写具体的店铺名字，也没标明它们是高档店还是平价店。我们只知道两个关键信息：
+                </p>
+                <ul class="list-disc list-inside text-slate-600 mb-4 space-y-1 ml-2 text-sm">
+                    <li><strong>横轴 X：</strong>一杯要多少钱（价格）</li>
+                    <li><strong>纵轴 Y：</strong>大家的评价打分（口碑）</li>
+                </ul>
+                <p class="text-slate-600">
+                    在没有任何提示的情况下，我们希望机器能自己观察规律，把这些奶茶店分成 3 大类，比如：便宜大众的<span class="text-green-600 font-bold">“平价店”</span>、价格适中口碑还行的<span class="text-blue-600 font-bold">“性价比店”</span>，以及又贵又好喝的<span class="text-red-500 font-bold">“高端店”</span>。这就是聚类要干的活儿。
+                </p>
+            </div>
+
+            <!-- K-Means 核心原理 & 代码 -->
+            <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200">
+                <div class="flex items-center mb-4 space-x-3">
+                    <span class="bg-indigo-100 text-indigo-700 p-2 rounded-lg"><i class="fa-solid fa-gears"></i></span>
+                    <h2 class="text-xl font-bold text-slate-800">它是怎么工作的？</h2>
+                </div>
+                <p class="text-slate-600 mb-4">
+                    K-Means 名字听着高级，其实思路特别直接。它的目标就是找几个“中心代表”，让所有的店都尽可能靠近属于自己的那个代表。整个过程分四步：
+                </p>
+                <div class="space-y-4 text-sm text-slate-700">
+                    <div class="flex items-start">
+                        <div class="w-full">
+                            <span class="font-bold text-indigo-600 mr-2">1. 随机选代表:</span> 
+                            既然我们要分 3 类（K=3），就先在图上随机挑 3 个位置，当做这三类目前的“中心代表”。
+                            <div class="bg-slate-800 text-slate-200 font-mono text-xs p-3 rounded-md mt-2 shadow-inner border border-slate-700 overflow-x-auto">
+                                <span class="text-slate-400"># Python 核心代码：从所有店铺里随机抽 K 个</span><br>
+                                centroids = random.sample(shops, K)
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-start">
+                        <div class="w-full">
+                            <span class="font-bold text-indigo-600 mr-2">2. 就近站队:</span> 
+                            让每一家奶茶店去量一下自己离哪一个“代表”的直线距离最近，离谁近，就先把自己归入谁的队伍。
+                            <div class="bg-slate-800 text-slate-200 font-mono text-xs p-3 rounded-md mt-2 shadow-inner border border-slate-700 overflow-x-auto">
+                                <span class="text-slate-400"># 算距离，找离自己最近的那个代表</span><br>
+                                my_team = <span class="text-pink-400">min</span>(centroids, key=<span class="text-pink-400">lambda</span> c: distance(shop, c))
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-start">
+                        <div class="w-full">
+                            <span class="font-bold text-indigo-600 mr-2">3. 重新找中心:</span> 
+                            队伍分好后，看看每个队伍里所有店的位置，计算出一个“正中间”的平均位置，让“代表”站到这个新选出来的中心点去。
+                            <div class="bg-slate-800 text-slate-200 font-mono text-xs p-3 rounded-md mt-2 shadow-inner border border-slate-700 overflow-x-auto">
+                                <span class="text-slate-400"># numpy.mean 可以直接算出 X 和 Y 的平均值</span><br>
+                                new_centroid = np.mean(team_shops, axis=<span class="text-orange-300">0</span>)
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-start">
+                        <div class="w-full">
+                            <span class="font-bold text-indigo-600 mr-2">4. 不断重复:</span> 
+                            重复第2步和第3步，一直到代表们的位置不再变动了，分类就大功告成了！
+                            <div class="bg-slate-800 text-slate-200 font-mono text-xs p-3 rounded-md mt-2 shadow-inner border border-slate-700 overflow-x-auto">
+                                <span class="text-slate-400"># 如果新中心和老中心完全一样，就跳出循环结束</span><br>
+                                <span class="text-pink-400">if</span> new_centroids == old_centroids:<br>
+                                &nbsp;&nbsp;&nbsp;&nbsp;<span class="text-pink-400">break</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 交互式演示区 -->
+        <section class="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
+            <div class="border-b border-slate-200 bg-slate-50 px-6 py-4 flex justify-between items-center">
+                <h2 class="text-lg font-bold text-slate-800 flex items-center">
+                    <i class="fa-solid fa-desktop mr-2 text-slate-500"></i> 亲手点一下，看看它是怎么分类的
+                </h2>
+                <div class="text-xs font-mono text-slate-500 bg-slate-200 px-3 py-1 rounded">店铺数 = 150, 类别数 K = 3</div>
+            </div>
+
+            <div class="grid lg:grid-cols-4 min-h-[500px]">
+                
+                <!-- 绘图区 -->
+                <div class="lg:col-span-3 relative p-6 bg-white flex flex-col items-center justify-center border-r border-slate-200">
+                    
+                    <!-- Y轴标签 -->
+                    <div class="absolute left-4 top-1/2 transform -translate-y-1/2 -rotate-90 text-slate-500 text-sm font-bold tracking-wider">
+                        口碑评分 (高 ➔ 低)
+                    </div>
+
+                    <!-- 坐标系画布 -->
+                    <div id="chart-container" class="relative w-full max-w-[700px] h-[450px] border-l-2 border-b-2 border-slate-400 grid-bg bg-slate-50 overflow-hidden">
+                        <!-- 数据点和中心代表 -->
+                    </div>
+                    
+                    <!-- X轴标签 -->
+                    <div class="mt-4 text-slate-500 text-sm font-bold tracking-wider text-center">
+                        价格 (便宜 ➔ 贵)
+                    </div>
+                </div>
+
+                <!-- 控制面板 -->
+                <div class="bg-slate-50 p-6 flex flex-col">
+                    <h3 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-4">操作面板</h3>
+                    
+                    <!-- 状态指示 -->
+                    <div id="status-box" class="mb-6 p-4 bg-white rounded border-l-4 border-slate-300 shadow-sm text-sm">
+                        <div class="font-bold text-slate-700 mb-1">当前进度</div>
+                        <div id="status-text" class="text-slate-600 text-xs">等待开始...</div>
+                    </div>
+
+                    <!-- 操作步骤按钮 -->
+                    <div class="space-y-3 flex-grow">
+                        <button id="btn-step1" class="w-full text-left bg-white border border-blue-600 text-blue-600 hover:bg-blue-50 font-bold py-3 px-4 rounded shadow-sm transition-colors text-sm flex items-center justify-between">
+                            <span>1. 随机选代表</span>
+                            <i class="fa-solid fa-location-crosshairs"></i>
+                        </button>
+                        
+                        <button id="btn-step2" class="w-full text-left bg-white border border-slate-300 text-slate-400 font-bold py-3 px-4 rounded transition-colors text-sm flex items-center justify-between btn-disabled">
+                            <span>2. 奶茶店就近站队</span>
+                            <i class="fa-solid fa-people-arrows"></i>
+                        </button>
+
+                        <button id="btn-step3" class="w-full text-left bg-white border border-slate-300 text-slate-400 font-bold py-3 px-4 rounded transition-colors text-sm flex items-center justify-between btn-disabled">
+                            <span>3. 代表移到队伍正中间</span>
+                            <i class="fa-solid fa-arrows-to-circle"></i>
+                        </button>
+                    </div>
+
+                    <div class="mt-6 pt-6 border-t border-slate-200 space-y-3">
+                        <button id="btn-auto" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-3 px-4 rounded transition-colors text-sm shadow flex justify-center items-center">
+                            <i class="fa-solid fa-play mr-2"></i> 自动完整演示
+                        </button>
+                        <button id="btn-reset" class="w-full bg-white border border-slate-300 hover:bg-slate-100 text-slate-600 font-bold py-3 px-4 rounded transition-colors text-sm flex justify-center items-center">
+                            <i class="fa-solid fa-rotate-right mr-2"></i> 重新生成一批店
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 进阶教学：肘部法（通俗版 + 代码） -->
+        <section class="bg-white p-8 rounded-xl shadow-sm border border-slate-200">
+            <h2 class="text-xl font-bold text-slate-800 mb-6 flex items-center">
+                <i class="fa-solid fa-chart-line text-green-600 mr-3"></i>现实中怎么确定到底分几类最好？（看“肘部法”）
+            </h2>
+            <div class="grid md:grid-cols-2 gap-8 items-center">
+                <div>
+                    <p class="text-slate-600 mb-4 text-sm leading-relaxed">
+                        现实中，很多时候我们一开始并不知道要把数据分几类最好（也就是说不知道类别数量 K 到底该填多少）。怎么选最科学？我们可以看一个指标：<strong>误差总和</strong>。
+                    </p>
+                    <p class="text-slate-600 mb-4 text-sm leading-relaxed">
+                        所谓“误差总和”，其实就是把所有奶茶店到它们各自“中心代表”的距离全部加起来。距离越小，说明大家抱团抱得越紧密，分类效果越好。你想想，如果我们把分类数越切越细，误差肯定越来越小。如果把 300 家店分成 300 类，那距离直接变成 0 了，但这完全没意义。我们需要找一个“性价比”最高的点。
+                    </p>
+                    <div class="bg-slate-50 border-l-4 border-green-500 p-4 rounded text-sm text-slate-700">
+                        <strong>寻找“胳膊肘”：</strong>我们可以画一张图，横轴是分类数量 K，纵轴是误差总和。你会发现曲线一开始下降得非常快，但到了某个点之后，下降的速度突然变慢了。这个图形看起来就像人弯曲的手臂，而那个拐点（肘部）对应的数字，通常就是最合理的分类数量。比如右图里，<strong>分 3 类</strong>显然是性价比最高的选择。
+                        
+                        <!-- 肘部法核心 Python 代码：先原理解释，再库函数 -->
+                        <div class="bg-slate-800 text-slate-200 font-mono text-xs p-4 rounded-md mt-4 shadow-inner border border-slate-700 overflow-x-auto leading-relaxed">
+                            <span class="text-slate-400"># 1. 这个“误差总和”底层逻辑是怎么算的？其实就是个循环累加：</span><br>
+                            error_sum = <span class="text-orange-300">0</span><br>
+                            <span class="text-pink-400">for</span> shop <span class="text-pink-400">in</span> shops_data:<br>
+                            &nbsp;&nbsp;&nbsp;&nbsp;my_centroid = shop.centroid &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="text-slate-400"># 找到这家店归属的代表</span><br>
+                            &nbsp;&nbsp;&nbsp;&nbsp;error_sum += distance(shop, my_centroid) ** <span class="text-orange-300">2</span> <span class="text-slate-400"># 距离平方加到总和里</span><br>
+                            <br>
+                            <span class="text-slate-400"># 2. 当你搞懂上面这个原理后，现实工程中通常直接用库一行搞定：</span><br>
+                            <span class="text-slate-400"># (.inertia_ 属性，背后就是自动帮你跑了上面那段循环)</span><br>
+                            <span class="text-pink-400">from</span> sklearn.cluster <span class="text-pink-400">import</span> KMeans<br>
+                            error_sum = KMeans(n_clusters=K).fit(shops_data).inertia_
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 肘部法折线图 -->
+                <div class="bg-slate-50 p-6 rounded-lg border border-slate-200 flex flex-col items-center h-full justify-center">
+                    <div class="text-xs font-bold text-slate-500 mb-2 w-full text-left">误差总和 (距离加起来的总长度)</div>
+                    <svg viewBox="0 0 400 250" class="w-full h-auto max-w-[350px]">
+                        <!-- 网格线 -->
+                        <line x1="40" y1="20" x2="380" y2="20" stroke="#e2e8f0" stroke-width="1"/>
+                        <line x1="40" y1="70" x2="380" y2="70" stroke="#e2e8f0" stroke-width="1"/>
+                        <line x1="40" y1="120" x2="380" y2="120" stroke="#e2e8f0" stroke-width="1"/>
+                        <line x1="40" y1="170" x2="380" y2="170" stroke="#e2e8f0" stroke-width="1"/>
+                        <line x1="40" y1="220" x2="380" y2="220" stroke="#94a3b8" stroke-width="2"/> <!-- X轴 -->
+                        <line x1="40" y1="20" x2="40" y2="220" stroke="#94a3b8" stroke-width="2"/> <!-- Y轴 -->
+
+                        <!-- X轴标签 -->
+                        <text x="80" y="240" font-size="12" fill="#64748b" text-anchor="middle">分 1 类</text>
+                        <text x="140" y="240" font-size="12" fill="#64748b" text-anchor="middle">2</text>
+                        <text x="200" y="240" font-size="12" fill="#ef4444" font-weight="bold" text-anchor="middle">3</text>
+                        <text x="260" y="240" font-size="12" fill="#64748b" text-anchor="middle">4</text>
+                        <text x="320" y="240" font-size="12" fill="#64748b" text-anchor="middle">5</text>
+                        <text x="380" y="240" font-size="12" fill="#64748b" text-anchor="middle">6</text>
+                        <text x="210" y="255" font-size="12" fill="#334155" text-anchor="middle" font-weight="bold">类别数量 K</text>
+
+                        <!-- 数据线 -->
+                        <polyline points="80,30 140,110 200,180 260,195 320,205 380,210" fill="none" stroke="#2563eb" stroke-width="3" stroke-linejoin="round"/>
+                        
+                        <!-- 数据点 -->
+                        <circle cx="80" cy="30" r="4" fill="#2563eb"/>
+                        <circle cx="140" cy="110" r="4" fill="#2563eb"/>
+                        <!-- 肘部点高亮 -->
+                        <circle cx="200" cy="180" r="6" fill="#ef4444" stroke="#fff" stroke-width="2"/>
+                        <circle cx="260" cy="195" r="4" fill="#2563eb"/>
+                        <circle cx="320" cy="205" r="4" fill="#2563eb"/>
+                        <circle cx="380" cy="210" r="4" fill="#2563eb"/>
+
+                        <!-- 标注箭头与文字 -->
+                        <path d="M 260 140 Q 230 140 210 170" fill="none" stroke="#ef4444" stroke-width="2" marker-end="url(#arrow)"/>
+                        <text x="265" y="135" font-size="12" fill="#ef4444" font-weight="bold">拐点 (肘部): 最佳选择</text>
+                        
+                        <!-- 箭头定义 -->
+                        <defs>
+                            <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                <path d="M 0 0 L 10 5 L 0 10 z" fill="#ef4444" />
+                            </marker>
+                        </defs>
+                    </svg>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 底部 -->
+    <footer class="text-center py-6 text-slate-400 text-xs border-t border-slate-200 mt-10">
+        <p>通俗机器学习交互教程：K-Means 聚类算法 &copy; 2024</p>
+    </footer>
+
+    <!-- 交互逻辑脚本 -->
+    <script>
+        // 常量设置
+        const K = 3;
+        const CHART_WIDTH = 700;
+        const CHART_HEIGHT = 450;
+        
+        // 分类的颜色：绿(平价), 蓝(性价比), 红(高端)
+        const CLUSTER_COLORS =['#10b981', '#3b82f6', '#ef4444']; 
+        const DEFAULT_COLOR = '#94a3b8'; // 灰色，代表还没分配队伍
+
+        // 状态变量
+        let points = [];
+        let centroids =[];
+        let currentStep = 1; 
+        let isAutoPlaying = false;
+        let autoPlayTimer = null;
+
+        // 获取按钮和文本
+        const chartContainer = document.getElementById('chart-container');
+        const btnStep1 = document.getElementById('btn-step1');
+        const btnStep2 = document.getElementById('btn-step2');
+        const btnStep3 = document.getElementById('btn-step3');
+        const btnAuto = document.getElementById('btn-auto');
+        const btnReset = document.getElementById('btn-reset');
+        const statusBox = document.getElementById('status-box');
+        const statusText = document.getElementById('status-text');
+
+        // 生成散点数据（模拟三堆奶茶店）
+        function generateData() {
+            points =[];
+            chartContainer.innerHTML = ''; 
+            centroids =[];
+            currentStep = 1;
+
+            // 预设三个大概的中心点区域
+            // 横轴越右越贵，纵轴越上评价越好（DOM坐标Y轴是向下的，所以我做了反向映射）
+            const distributions =[
+                { cx: 150, cy: 350, variance: 40 }, // 平价店 (价格低)
+                { cx: 350, cy: 200, variance: 50 }, // 性价比店 (居中)
+                { cx: 550, cy: 80,  variance: 35 }  // 高端店 (价格贵，评价好)
+            ];
+
+            distributions.forEach(dist => {
+                // 每个区域生成 50 家店
+                for(let i = 0; i < 50; i++) {
+                    // 制造一些随机散落的效果
+                    let u = 0, v = 0;
+                    while(u === 0) u = Math.random();
+                    while(v === 0) v = Math.random();
+                    let numX = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+                    let numY = Math.sqrt(-2.0 * Math.log(u)) * Math.sin(2.0 * Math.PI * v);
+
+                    let x = dist.cx + numX * dist.variance;
+                    let y = dist.cy + numY * dist.variance;
+                    
+                    // 不要跑动画布外面去
+                    x = Math.max(10, Math.min(CHART_WIDTH - 10, x));
+                    y = Math.max(10, Math.min(CHART_HEIGHT - 10, y));
+
+                    const point = {
+                        x: x,
+                        y: y,
+                        cluster: -1,
+                        element: document.createElement('div')
+                    };
+
+                    point.element.className = 'data-point transition-transform-color bg-slate-400';
+                    point.element.style.left = `${x}px`;
+                    point.element.style.top = `${y}px`;
+                    point.element.style.backgroundColor = DEFAULT_COLOR;
+                    
+                    chartContainer.appendChild(point.element);
+                    points.push(point);
+                }
+            });
+
+            updateUI();
+        }
+
+        // 第1步：初始化代表位置
+        function initCentroids() {
+            if (currentStep !== 1) return;
+
+            // 为了让演示好看，我们直接从已有的店里面随机挑3家当最初的代表
+            let shuffled =[...points].sort(() => 0.5 - Math.random());
+            let selectedPoints = shuffled.slice(0, K);
+
+            for(let i = 0; i < K; i++) {
+                const centroid = {
+                    x: selectedPoints[i].x,
+                    y: selectedPoints[i].y,
+                    color: CLUSTER_COLORS[i],
+                    element: document.createElement('div')
+                };
+
+                centroid.element.className = 'centroid transition-transform-color';
+                centroid.element.style.left = `${centroid.x}px`;
+                centroid.element.style.top = `${centroid.y}px`;
+                centroid.element.style.backgroundColor = centroid.color;
+                
+                chartContainer.appendChild(centroid.element);
+                centroids.push(centroid);
+            }
+
+            currentStep = 2;
+            updateUI();
+        }
+
+        // 第2步：奶茶店量直线距离，就近站队
+        function assignPoints() {
+            if (currentStep !== 2) return;
+            
+            let changedCount = 0;
+
+            points.forEach(point => {
+                let minDistance = Infinity;
+                let closestCluster = -1;
+
+                // 量一下自己到三个代表的距离
+                centroids.forEach((centroid, index) => {
+                    const dx = point.x - centroid.x;
+                    const dy = point.y - centroid.y;
+                    const distanceSq = dx*dx + dy*dy; 
+                    
+                    if (distanceSq < minDistance) {
+                        minDistance = distanceSq;
+                        closestCluster = index;
+                    }
+                });
+
+                // 如果发现有更近的代表，就换队伍，变颜色
+                if (point.cluster !== closestCluster) {
+                    point.cluster = closestCluster;
+                    point.element.style.backgroundColor = CLUSTER_COLORS[closestCluster];
+                    changedCount++;
+                }
+            });
+
+            // 如果大家都不用换队伍了，说明分完了
+            if (changedCount === 0) {
+                currentStep = 4; // 结束
+            } else {
+                currentStep = 3; // 接着下一步更新代表位置
+            }
+            updateUI();
+        }
+
+        // 第3步：把代表移到队伍的正中间
+        function updateCentroids() {
+            if (currentStep !== 3) return;
+
+            // 统计每个队伍里所有店的位置总和，以及队伍人数
+            let clusterData = Array(K).fill(0).map(() => ({ sumX: 0, sumY: 0, count: 0 }));
+
+            points.forEach(point => {
+                if (point.cluster !== -1) {
+                    clusterData[point.cluster].sumX += point.x;
+                    clusterData[point.cluster].sumY += point.y;
+                    clusterData[point.cluster].count += 1;
+                }
+            });
+
+            // 计算出正中间的位置，让代表走过去
+            centroids.forEach((centroid, index) => {
+                const data = clusterData[index];
+                if (data.count > 0) {
+                    centroid.x = data.sumX / data.count;
+                    centroid.y = data.sumY / data.count;
+                    centroid.element.style.left = `${centroid.x}px`;
+                    centroid.element.style.top = `${centroid.y}px`;
+                }
+            });
+
+            currentStep = 2; // 代表换位置了，大家需要重新量距离站队
+            updateUI();
+        }
+
+        // 更新按钮亮起状态和提示文字
+        function updateUI() {
+            const buttonStates =[
+                { btn: btnStep1, activeStep: 1 },
+                { btn: btnStep2, activeStep: 2 },
+                { btn: btnStep3, activeStep: 3 }
+            ];
+
+            buttonStates.forEach(({btn, activeStep}) => {
+                if (currentStep === activeStep) {
+                    btn.classList.remove('btn-disabled', 'border-slate-300', 'text-slate-400');
+                    btn.classList.add('border-blue-600', 'text-blue-700', 'shadow', 'bg-blue-50');
+                } else {
+                    btn.classList.add('btn-disabled', 'border-slate-300', 'text-slate-400');
+                    btn.classList.remove('border-blue-600', 'text-blue-700', 'shadow', 'bg-blue-50');
+                }
+            });
+
+            statusBox.className = 'mb-6 p-4 rounded border-l-4 shadow-sm text-sm transition-colors';
+            
+            if (currentStep === 1) {
+                statusBox.classList.add('bg-white', 'border-slate-400');
+                statusText.innerHTML = "准备好了。请点击 <strong>1. 随机选代表</strong> 开始。";
+            } else if (currentStep === 2) {
+                statusBox.classList.add('bg-blue-50', 'border-blue-500');
+                statusText.innerHTML = "代表已就位。请点击 <strong>2. 奶茶店就近站队</strong>，让每一家店变成离它最近代表的颜色。";
+            } else if (currentStep === 3) {
+                statusBox.classList.add('bg-indigo-50', 'border-indigo-500');
+                statusText.innerHTML = "颜色染完了。请点击 <strong>3. 代表移到队伍正中间</strong>。";
+            } else if (currentStep === 4) {
+                statusBox.classList.add('bg-green-50', 'border-green-500');
+                statusText.innerHTML = "<i class='fa-solid fa-check-circle text-green-600 mr-1'></i> <strong>分类完成！</strong><br>代表不用动了，大家都找准了自己的队伍！";
+                if (isAutoPlaying) stopAutoPlay();
+            }
+        }
+
+        // 自动播放
+        function toggleAutoPlay() {
+            if (isAutoPlaying) {
+                stopAutoPlay();
+            } else {
+                if (currentStep === 4) generateData(); 
+                
+                isAutoPlaying = true;
+                btnAuto.innerHTML = '<i class="fa-solid fa-pause mr-2"></i> 暂停自动运行';
+                btnAuto.classList.replace('bg-slate-800', 'bg-amber-600');
+                btnAuto.classList.replace('hover:bg-slate-700', 'hover:bg-amber-500');
+                
+                autoPlayTimer = setInterval(() => {
+                    if (currentStep === 1) initCentroids();
+                    else if (currentStep === 2) assignPoints();
+                    else if (currentStep === 3) updateCentroids();
+                    else stopAutoPlay();
+                }, 800); 
+            }
+        }
+
+        function stopAutoPlay() {
+            isAutoPlaying = false;
+            clearInterval(autoPlayTimer);
+            btnAuto.innerHTML = '<i class="fa-solid fa-play mr-2"></i> 自动完整演示';
+            btnAuto.classList.replace('bg-amber-600', 'bg-slate-800');
+            btnAuto.classList.replace('hover:bg-amber-500', 'hover:bg-slate-700');
+        }
+
+        // 绑定点击事件
+        btnStep1.addEventListener('click', initCentroids);
+        btnStep2.addEventListener('click', assignPoints);
+        btnStep3.addEventListener('click', updateCentroids);
+        btnReset.addEventListener('click', () => {
+            if(isAutoPlaying) stopAutoPlay();
+            generateData();
+        });
+        btnAuto.addEventListener('click', toggleAutoPlay);
+
+        // 页面打开时生成一次数据
+        window.addEventListener('DOMContentLoaded', generateData);
+
+    </script>
+</body>
+</html>

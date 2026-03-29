@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Pandas 深度数据分析实验室</title>
+    <style>
+        :root { --p-color: #8855a4; --bg: #f4f6f9; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .df-table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+        .df-table th, .df-table td { border: 1px solid #ddd; padding: 10px; text-align: center; }
+        .df-table th { background: #f8f8f8; }
+        .code-area { background: #2d2d2d; color: #a6e22e; padding: 15px; border-radius: 6px; font-family: monospace; min-height: 80px; }
+        button { background: var(--p-color); color: white; border: none; padding: 10px; border-radius: 4px; cursor: pointer; margin-right: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h1>Pandas 核心操作详解</h1>
+        <p>DataFrame 是 Pandas 的数据容器。让我们通过交互式操作感受 Pandas 如何处理数据。</p>
+    </div>
+
+    <div class="card">
+        <div style="margin-bottom:15px;">
+            <input id="n" type="text" placeholder="姓名">
+            <input id="a" type="number" placeholder="年龄">
+            <button onclick="addRow()">+ 添加数据</button>
+            <button onclick="resetData()" style="background:#666">重置数据</button>
+        </div>
+        
+        <div id="table-view"></div>
+        
+        <div style="margin-top:20px;">
+            <button onclick="execOp('head')">执行 df.head(2)</button>
+            <button onclick="execOp('describe')">执行 df.describe()</button>
+        </div>
+        <pre id="code-output" class="code-area"># 等待执行指令...</pre>
+    </div>
+</div>
+
+<script>
+    let rawData = [{姓名: '张三', 年龄: 25}, {姓名: '李四', 年龄: 30}, {姓名: '王五', 年龄: 22}];
+
+    function renderTable(data, title = "原始数据 (df)") {
+        let html = `<h4>${title}</h4><table class="df-table"><tr><th>Index</th><th>姓名</th><th>年龄</th></tr>`;
+        data.forEach((r, i) => html += `<tr><td>${i}</td><td>${r.姓名}</td><td>${r.年龄}</td></tr>`);
+        document.getElementById('table-view').innerHTML = html + '</table>';
+    }
+
+    function addRow() {
+        const name = document.getElementById('n').value || "新用户";
+        const age = parseInt(document.getElementById('a').value) || 0;
+        rawData.push({姓名: name, 年龄: age});
+        renderTable(rawData);
+    }
+
+    function resetData() { 
+        rawData = [{姓名: '张三', 年龄: 25}, {姓名: '李四', 年龄: 30}, {姓名: '王五', 年龄: 22}];
+        renderTable(rawData);
+    }
+
+    // 核心逻辑：真正的操作实现
+    function execOp(type) {
+        const output = document.getElementById('code-output');
+        
+        if (type === 'head') {
+            const headData = rawData.slice(0, 2);
+            renderTable(headData, "结果 (df.head(2))");
+            output.innerText = `>>> df.head(2)\n\n[显示前2行，用于快速预览大数据集结构]`;
+        } 
+        
+        else if (type === 'describe') {
+            // 真正的数学计算逻辑
+            const ages = rawData.map(r => r.年龄);
+            const count = ages.length;
+            const mean = ages.reduce((a, b) => a + b, 0) / count;
+            const std = Math.sqrt(ages.map(x => Math.pow(x - mean, 2)).reduce((a, b) => a + b) / count);
+            
+            document.getElementById('table-view').innerHTML = `
+                <h4>结果 (df.describe())</h4>
+                <table class="df-table">
+                    <tr><th>统计项</th><th>年龄 (Age)</th></tr>
+                    <tr><td>count</td><td>${count}</td></tr>
+                    <tr><td>mean</td><td>${mean.toFixed(2)}</td></tr>
+                    <tr><td>std</td><td>${std.toFixed(2)}</td></tr>
+                </table>`;
+            output.innerText = `>>> df.describe()\n\n[实时计算当前数据集的统计摘要]`;
+        }
+    }
+
+    renderTable(rawData);
+</script>
+</body>
+</html>
